@@ -51,10 +51,11 @@ function post(o) { return fetch(EXEC, { method: 'POST', mode: 'no-cors', headers
 function revisa() {
   if (!clave) return;
   if (!('serviceWorker' in navigator) || !('Notification' in window) || !('PushManager' in window)) {
-    if (iOS && !solo && !cerroHoy()) muestra('Para recibir <b>avisos</b> en iPhone: toca <b>Compartir</b> ⬆️ y luego <b>Agregar a inicio</b>. Después abre la app desde el ícono.');
+    if (iOS && !solo) { if (!cerroHoy()) muestra('Para recibir <b>avisos</b> en iPhone: toca <b>Compartir</b> ⬆️ y luego <b>Agregar a inicio</b>. Después abre la app desde el ícono.'); }
+    else if (!cerroHoy()) muestra('Este navegador <b>no puede recibir avisos</b>. Abre la app en <b>Chrome</b> o <b>Firefox</b>.');
     return;
   }
-  if (Notification.permission === 'granted') return registra(false);
+  if (Notification.permission === 'granted') { if (/[?&]probar/.test(location.search)) muestra('🔔 Avisos activos en este celular.', 'Probar', function () { post({ tipo: 'pushprueba', clave: clave }); muestra('Enviando aviso de prueba… debe llegar en unos segundos.'); setTimeout(oculta, 6000); }); return registra(false); }
   if (Notification.permission === 'denied') { if (!cerroHoy()) muestra('Los avisos están <b>bloqueados</b> en este celular. Actívalos en los ajustes del navegador para esta página.'); return; }
   if (!cerroHoy()) muestra('🔔 <b>Activa los avisos</b> para enterarte de pedidos, pagos y pendientes.', 'Activar', function () {
     Notification.requestPermission().then(function (p) { if (p === 'granted') registra(true); else oculta(); });
