@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wichos · Control</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1b3a4b">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wichos">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+html,body{margin:0;height:100%;background:#1b3a4b;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#app{position:fixed;top:env(safe-area-inset-top);left:0;right:0;bottom:0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#fff}
+#aviso{position:fixed;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));background:#1b3a4b;color:#fff;border-radius:14px;padding:12px 14px;display:none;align-items:center;gap:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);z-index:5;font-size:15px;line-height:1.35}
+#aviso b{font-weight:600}
+#aviso button{border:0;border-radius:10px;padding:10px 14px;font-size:15px;font-weight:600;cursor:pointer}
+#si{background:#7fd1c7;color:#0d2530}
+#no{background:transparent;color:#cfe;padding:10px 6px!important}
+#aviso span{flex:1}
+</style>
+</head>
+<body>
+<iframe id="app" src="https://script.google.com/macros/s/AKfycbz3LlgaCzGAHMkWeTBs1R7Y5I2PlguXh3PUL5BgJo84cpJ-T9Hb_jR170Toyk4Kjsk/exec" allow="camera; microphone; geolocation; clipboard-write"></iframe>
+<div id="aviso"><span id="txt"></span><button id="si"></button><button id="no" aria-label="Cerrar">✕</button></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js"></script>
+<script>
+var EXEC = 'https://script.google.com/macros/s/AKfycbz3LlgaCzGAHMkWeTBs1R7Y5I2PlguXh3PUL5BgJo84cpJ-T9Hb_jR170Toyk4Kjsk/exec';
+var VAPID = 'BJUQ1Bv1HMx6o45ZiYbkxpDrXcryWn-T1QxoHSDEMffJJnQmI-he6uxHcdnM7L5C5u5GJEUqFTZOrm2Bc26X7uk';
+firebase.initializeApp({
+  apiKey: "AIzaSyDMwGrxezcVlzBqepWrOkqf4Ay-C6VZFhU",
+  authDomain: "wichos-ce440.firebaseapp.com",
+  projectId: "wichos-ce440",
+  storageBucket: "wichos-ce440.firebasestorage.app",
+  messagingSenderId: "559565443878",
+  appId: "1:559565443878:web:55cb3d2f54e9c7712c27e7"
+});
+var ls = { g: function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, s: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
+var clave = ls.g('w_clave'), reg = null, msg = null;
+var iOS = /iPhone|iPad|iPod/.test(navigator.userAgent), solo = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+var $ = function (id) { return document.getElementById(id); };
+function muestra(t, boton, fn) { $('txt').innerHTML = t; $('si').style.display = boton ? '' : 'none'; $('si').textContent = boton || ''; $('si').onclick = fn || null; $('aviso').style.display = 'flex'; }
+function oculta() { $('aviso').style.display = 'none'; }
+$('no').onclick = function () { oculta(); ls.s('w_cerro', String(Date.now())); };
+function cerroHoy() { return Date.now() - Number(ls.g('w_cerro') || 0) < 12 * 36e5; }
+function post(o) { return fetch(EXEC, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(o) }); }
+function revisa() {
+  if (!clave) return;
+  if (!('serviceWorker' in navigator) || !('Notification' in window) || !('PushManager' in window)) {
+    if (iOS && !solo && !cerroHoy()) muestra('Para recibir <b>avisos</b> en iPhone: toca <b>Compartir</b> ⬆️ y luego <b>Agregar a inicio</b>. Después abre la app desde el ícono.');
+    return;
+  }
+  if (Notification.permission === 'granted') return registra(false);
+  if (Notification.permission === 'denied') { if (!cerroHoy()) muestra('Los avisos están <b>bloqueados</b> en este celular. Actívalos en los ajustes del navegador para esta página.'); return; }
+  if (!cerroHoy()) muestra('🔔 <b>Activa los avisos</b> para enterarte de pedidos, pagos y pendientes.', 'Activar', function () {
+    Notification.requestPermission().then(function (p) { if (p === 'granted') registra(true); else oculta(); });
+  });
+}
+function registra(nuevo) {
+  if (!reg || !msg) return;
+  msg.getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg }).then(function (tok) {
+    if (!tok) return;
+    var k = clave + '|' + tok;
+    if (!nuevo && ls.g('w_reg') === k && Date.now() - Number(ls.g('w_regT') || 0) < 3 * 864e5) return;
+    return post({ tipo: 'push', clave: clave, token: tok, equipo: navigator.userAgent.slice(0, 120) }).then(function () {
+      ls.s('w_reg', k); ls.s('w_regT', String(Date.now()));
+      if (nuevo) muestra('✅ <b>Avisos activados</b> en este celular.', 'Probar', function () { post({ tipo: 'pushprueba', clave: clave }); muestra('Enviando aviso de prueba… debe llegar en unos segundos.'); setTimeout(oculta, 6000); });
+    });
+  }).catch(function (e) { muestra('No se pudieron activar los avisos: ' + ((e && e.message) || e)); });
+}
+window.addEventListener('message', function (e) {
+  var d = e.data; if (!d || d.wichos !== 'login' || !d.clave) return;
+  var h = ''; try { h = new URL(e.origin).hostname; } catch (x) { }
+  if (!/(^|\.)googleusercontent\.com$|(^|\.)google\.com$/.test(h)) return;
+  if (d.clave !== clave) { ls.s('w_reg', ''); }
+  clave = String(d.clave); ls.s('w_clave', clave); revisa();
+});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('firebase-messaging-sw.js', { scope: './' }).then(function (r) {
+    reg = r;
+    try { msg = firebase.messaging(); msg.onMessage(function (p) { var n = p.notification || {}; reg.showNotification(n.title || 'Wichos', { body: n.body || '', icon: 'icono-192.png' }); }); } catch (e) { }
+    revisa();
+  }).catch(function () { });
+}
+</script>
+</body>
+</html>
